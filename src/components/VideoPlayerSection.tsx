@@ -1,14 +1,32 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
-import { Maximize2, Minimize2, Pause, Play, RotateCcw, SkipBack, SkipForward } from 'lucide-react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import {
+  Maximize2,
+  Minimize2,
+  Pause,
+  Play,
+  RotateCcw,
+  SkipBack,
+  SkipForward,
+  Volume2,
+  VolumeX,
+} from 'lucide-react';
 import {
   ITEM_DURATION_S,
   TITLE_DELAY_S,
   VIDEO_CHAPTERS,
   getChapterDurationS,
+  getTotalVideoDurationS,
 } from '../data/videoChapters';
 
 interface VideoPlayerSectionProps {
   onOpenSession?: (sessionId: 1 | 2 | 3 | 4 | 5 | 6) => void;
+}
+
+function formatMinSec(totalSec: number): string {
+  const rounded = Math.max(0, Math.round(totalSec));
+  const m = Math.floor(rounded / 60);
+  const s = rounded % 60;
+  return `${m} min ${s.toString().padStart(2, '0')} s`;
 }
 
 export default function VideoPlayerSection({ onOpenSession }: VideoPlayerSectionProps) {
@@ -17,32 +35,165 @@ export default function VideoPlayerSection({ onOpenSession }: VideoPlayerSection
   const [isPlaying, setIsPlaying] = useState(false);
   const [isFullscreen, setIsFullscreen] = useState(false);
 
+  // Voice-over state (Web Speech API)
+  const speechSupported =
+    typeof window !== 'undefined' && 'speechSynthesis' in window && typeof SpeechSynthesisUtterance !== 'undefined';
+  const [voiceEnabled, setVoiceEnabled] = useState<boolean>(speechSupported);
+  const [frenchVoices, setFrenchVoices] = useState<SpeechSynthesisVoice[]>([]);
+  const [selectedVoiceURI, setSelectedVoiceURI] = useState<string>('');
+  const [speechRate, setSpeechRate] = useState<number>(1);
+  const [isSpeaking, setIsSpeaking] = useState<boolean>(false);
+
   const stageWrapperRef = useRef<HTMLDivElement | null>(null);
   const lastTimestampRef = useRef<number | null>(null);
+  const lastSpokenMarkerRef = useRef<string>('');
 
   const currentChapter = VIDEO_CHAPTERS[chapterIndex];
   const currentDuration = getChapterDurationS(currentChapter);
+  const totalVideoDuration = useMemo(() => getTotalVideoDurationS(), []);
 
-  const goToChapter = useCallback((idx: number, autoPlay?: boolean) => {
-    const clamped = Math.max(0, Math.min(VIDEO_CHAPTERS.length - 1, idx));
-    setChapterIndex(clamped);
-    setElapsedS(0);
-    lastTimestampRef.current = null;
-    if (autoPlay !== undefined) {
-      setIsPlaying(autoPlay);
+  const stopSpeech = useCallback(() => {
+    if (!speechSupported) return;
+    try {
+      window.speechSynthesis.cancel();
+    } catch {
+      // Ignore browser speech synthesis cancellation errors
     }
-  }, []);
+    setIsSpeaking(false);
+  }, [speechSupported]);
+
+  // Load available French voices
+  useEffect(() => {
+    if (!speechSupported) return;
+
+    const loadVoices = () => {
+      const all = window.speechSynthesis.getVoices();
+      const fr = all.filter((v) => v.lang.toLowerCase().startsWith('fr'));
+      setFrenchVoices(fr);
+      if (fr.length > 0) {
+        setSelectedVoiceURI((prev) => {
+          if (prev && fr.some((v) => v.voiceURI === prev)) return prev;
+          const preferred =
+            fr.find((v) => /fr[-_]fr/i.test(v.lang) && /natural|google|thomas|am[ée]lie|denise|henri|paul/i.test(v.name)) ||
+            fr.find((v) => /fr[-_]fr/i.test(v.lang)) ||
+            fr[0];
+          return preferred.voiceURI;
+        });
+      }
+    };
+
+    loadVoices();
+    window.speechSynthesis.addEventListener?.('voiceschanged', loadVoices);
+    return () => {
+      window.speechSynthesis.removeEventListener?.('voiceschanged', loadVoices);
+    };
+  }, [speechSupported]);
+
+  // Cancel speech on unmount
+  useEffect(() => {
+    return () => {
+      stopSpeech();
+    };
+  }, [stopSpeech]);
+
+  const speakText = useCallback(
+    (text: string) => {
+      if (!speechSupported || !voiceEnabled) return;
+      try {
+        window.speechSynthesis.cancel();
+        const utterance = new SpeechSynthesisUtterance(text);
+        utterance.lang = 'fr-FR';
+        utterance.rate = speechRate;
+        utterance.pitch = 1;
+        const chosen = frenchVoices.find((v) => v.voiceURI === selectedVoiceURI);
+        if (chosen) {
+          utterance.voice = chosen;
+        }
+        utterance.onstart = () => setIsSpeaking(true);
+        utterance.onend = () => setIsSpeaking(false);
+        utterance.onerror = () => setIsSpeaking(false);
+        setIsSpeaking(true);
+        window.speechSynthesis.speak(utterance);
+      } catch {
+        setIsSpeaking(false);
+      }
+    },
+    [speechSupported, voiceEnabled, speechRate, frenchVoices, selectedVoiceURI]
+  );
+
+  // Active row index from elapsedS
+  let activeRow = -1;
+  if (elapsedS >= TITLE_DELAY_S) {
+    activeRow = Math.min(
+      currentChapter.r.length - 1,
+      Math.floor((elapsedS - TITLE_DELAY_S) / ITEM_DURATION_S)
+    );
+  }
+
+  // Trigger narration whenever playing enters title or a new row
+  useEffect(() => {
+    if (!isPlaying || !voiceEnabled) {
+      return;
+    }
+
+    const marker = `${currentChapter.id}:${activeRow}`;
+    if (lastSpokenMarkerRef.current === marker) return;
+    lastSpokenMarkerRef.current = marker;
+
+    if (activeRow === -1) {
+      const introPrefix = currentChapter.n > 0 ? `Séance ${currentChapter.n}. ` : '';
+      speakText(`${introPrefix}${currentChapter.t}. ${currentChapter.s}`);
+    } else {
+      const row = currentChapter.r[activeRow];
+      if (row) {
+        speakText(`${row.label}. ${row.spoken ?? row.text}`);
+      }
+    }
+  }, [isPlaying, voiceEnabled, currentChapter, activeRow, speakText]);
+
+  const goToChapter = useCallback(
+    (idx: number, autoPlay?: boolean) => {
+      const clamped = Math.max(0, Math.min(VIDEO_CHAPTERS.length - 1, idx));
+      stopSpeech();
+      lastSpokenMarkerRef.current = '';
+      setChapterIndex(clamped);
+      setElapsedS(0);
+      lastTimestampRef.current = null;
+      if (autoPlay !== undefined) {
+        setIsPlaying(autoPlay);
+      }
+    },
+    [stopSpeech]
+  );
 
   const handleTogglePlay = useCallback(() => {
     setIsPlaying((prev) => {
-      if (!prev && chapterIndex === VIDEO_CHAPTERS.length - 1 && elapsedS >= currentDuration - 0.1) {
+      if (prev) {
+        stopSpeech();
+        lastSpokenMarkerRef.current = '';
+        return false;
+      }
+      if (chapterIndex === VIDEO_CHAPTERS.length - 1 && elapsedS >= currentDuration - 0.1) {
         setChapterIndex(0);
         setElapsedS(0);
       }
+      lastSpokenMarkerRef.current = '';
       lastTimestampRef.current = null;
-      return !prev;
+      return true;
     });
-  }, [chapterIndex, elapsedS, currentDuration]);
+  }, [chapterIndex, elapsedS, currentDuration, stopSpeech]);
+
+  const handleToggleVoice = useCallback(() => {
+    setVoiceEnabled((prev) => {
+      const next = !prev;
+      if (!next) {
+        stopSpeech();
+      } else {
+        lastSpokenMarkerRef.current = '';
+      }
+      return next;
+    });
+  }, [stopSpeech]);
 
   const handleReplay = useCallback(() => {
     goToChapter(0, true);
@@ -70,6 +221,7 @@ export default function VideoPlayerSection({ onOpenSession }: VideoPlayerSection
     return () => document.removeEventListener('fullscreenchange', onFullscreenChange);
   }, []);
 
+  // Playback timer with gentle speech-sync wait so sentences are never cut off mid-word
   useEffect(() => {
     if (!isPlaying) return;
 
@@ -78,13 +230,36 @@ export default function VideoPlayerSection({ onOpenSession }: VideoPlayerSection
       if (lastTimestampRef.current === null) {
         lastTimestampRef.current = now;
       }
-      const deltaS = (now - lastTimestampRef.current) / 1000;
+      const deltaS = Math.min(0.1, (now - lastTimestampRef.current) / 1000);
       lastTimestampRef.current = now;
+
+      const currentlySpeaking =
+        speechSupported && voiceEnabled && window.speechSynthesis.speaking;
 
       setElapsedS((prev) => {
         const next = prev + deltaS;
+
+        // Current boundary: title ends at TITLE_DELAY_S, row i ends at TITLE_DELAY_S + (i+1)*ITEM_DURATION_S
+        const currentRowIdx =
+          prev < TITLE_DELAY_S
+            ? -1
+            : Math.min(
+                currentChapter.r.length - 1,
+                Math.floor((prev - TITLE_DELAY_S) / ITEM_DURATION_S)
+              );
+        const boundaryS =
+          currentRowIdx === -1
+            ? TITLE_DELAY_S
+            : TITLE_DELAY_S + (currentRowIdx + 1) * ITEM_DURATION_S;
+
+        // If voice is still finishing the sentence right at the transition boundary, hold cleanly
+        if (currentlySpeaking && next >= boundaryS - 0.05) {
+          return Math.min(prev, boundaryS - 0.05);
+        }
+
         if (next >= currentDuration) {
           if (chapterIndex < VIDEO_CHAPTERS.length - 1) {
+            lastSpokenMarkerRef.current = '';
             setChapterIndex((c) => c + 1);
             return 0;
           }
@@ -99,9 +274,9 @@ export default function VideoPlayerSection({ onOpenSession }: VideoPlayerSection
 
     frameId = requestAnimationFrame(step);
     return () => cancelAnimationFrame(frameId);
-  }, [isPlaying, chapterIndex, currentDuration]);
+  }, [isPlaying, chapterIndex, currentDuration, currentChapter.r.length, speechSupported, voiceEnabled]);
 
-  // Keyboard shortcuts matching original HTML (Space / ArrowLeft / ArrowRight)
+  // Keyboard shortcuts (Space / ArrowLeft / ArrowRight)
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
       const target = e.target as HTMLElement | null;
@@ -137,15 +312,6 @@ export default function VideoPlayerSection({ onOpenSession }: VideoPlayerSection
     return () => window.removeEventListener('keydown', onKeyDown);
   }, [chapterIndex, goToChapter, handleTogglePlay]);
 
-  // Calculate active row index
-  let activeRow = -1;
-  if (elapsedS >= TITLE_DELAY_S) {
-    activeRow = Math.min(
-      currentChapter.r.length - 1,
-      Math.floor((elapsedS - TITLE_DELAY_S) / ITEM_DURATION_S)
-    );
-  }
-
   const progressPercent = Math.min(100, (elapsedS / currentDuration) * 100);
   const totalTimeFormatted = `${Math.floor(currentDuration)}s`;
   const elapsedFormatted = `${Math.floor(elapsedS)}s`;
@@ -155,15 +321,15 @@ export default function VideoPlayerSection({ onOpenSession }: VideoPlayerSection
       <div className="mb-5 flex flex-wrap items-end justify-between gap-4">
         <div>
           <p className="text-xs font-bold tracking-wider text-[#4d5f58] uppercase">
-            Synthèse animée en 6 chapitres
+            Synthèse commentée · {formatMinSec(totalVideoDuration)} au total
           </p>
           <h2 className="mt-1 text-2xl font-extrabold text-[#0f2f28] sm:text-3xl">
-            IHM en vidéo : les 6 séances
+            IHM en vidéo : les 6 séances avec voix off
           </h2>
         </div>
         <p className="max-w-md text-sm text-[#4d5f58]">
-          Regardez le résumé complet comme un diaporama animé ou cliquez directement sur un chapitre
-          de 1 à 6.
+          Appuyez sur Lire pour lancer le diaporama commenté en français, ou cliquez directement sur
+          un chapitre de 1 à 6.
         </p>
       </div>
 
@@ -199,7 +365,7 @@ export default function VideoPlayerSection({ onOpenSession }: VideoPlayerSection
           )}
 
           {/* Stage content */}
-          <div className="relative flex h-full flex-col justify-between p-5 sm:p-8 lg:p-10">
+          <div className="relative flex h-full flex-col justify-between p-4 sm:p-7 lg:p-9">
             <div>
               <p
                 className="text-xs font-bold tracking-wide transition-colors duration-500 sm:text-sm"
@@ -207,18 +373,17 @@ export default function VideoPlayerSection({ onOpenSession }: VideoPlayerSection
               >
                 {currentChapter.k}
               </p>
-              <h3 className="mt-1.5 max-w-3xl font-[Bricolage_Grotesque] text-xl leading-[1.08] font-extrabold tracking-tight text-[#f7f6f0] sm:text-3xl lg:text-4xl">
+              <h3 className="mt-1 max-w-3xl font-[Bricolage_Grotesque] text-lg leading-[1.08] font-extrabold tracking-tight text-[#f7f6f0] sm:text-2xl lg:text-[34px]">
                 {currentChapter.t}
               </h3>
-              <p className="mt-2 max-w-2xl text-xs leading-relaxed text-[#d7e2dd] sm:text-sm lg:text-base">
+              <p className="mt-1.5 max-w-2xl text-xs leading-relaxed text-[#d7e2dd] sm:text-sm">
                 {currentChapter.s}
               </p>
             </div>
 
             {/* Staggered Rows */}
-            <div className="my-auto grid gap-2.5 pt-3 sm:gap-3.5">
+            <div className="my-auto grid gap-2 pt-2 sm:gap-2.5">
               {currentChapter.r.map((row, idx) => {
-                // When paused at 0s, show rows lightly so user can preview; when playing, reveal progressively
                 const isRevealed = isPlaying
                   ? idx <= activeRow
                   : elapsedS === 0
@@ -229,7 +394,7 @@ export default function VideoPlayerSection({ onOpenSession }: VideoPlayerSection
                 return (
                   <div
                     key={row.label}
-                    className={`grid grid-cols-1 gap-1 border-l-2 py-1 pl-3.5 transition-all duration-500 sm:grid-cols-[175px_1fr] sm:items-baseline sm:gap-4 ${
+                    className={`grid grid-cols-1 gap-0.5 border-l-2 py-0.5 pl-3.5 transition-all duration-500 sm:grid-cols-[175px_1fr] sm:items-baseline sm:gap-4 ${
                       isCurrent
                         ? 'opacity-100'
                         : isRevealed
@@ -241,12 +406,12 @@ export default function VideoPlayerSection({ onOpenSession }: VideoPlayerSection
                     }}
                   >
                     <strong
-                      className="text-xs font-bold sm:text-sm lg:text-base"
+                      className="text-xs font-bold sm:text-sm"
                       style={{ color: currentChapter.c }}
                     >
                       {row.label}
                     </strong>
-                    <span className="text-xs leading-snug text-[#f1efe6] sm:text-sm lg:text-[15px]">
+                    <span className="text-xs leading-snug text-[#f1efe6] sm:text-[14px]">
                       {row.text}
                     </span>
                   </div>
@@ -256,9 +421,16 @@ export default function VideoPlayerSection({ onOpenSession }: VideoPlayerSection
 
             {/* Subtle footer inside stage */}
             <div className="flex items-center justify-between text-[11px] text-[#b4c7bf]">
-              <span>
-                Séquence {chapterIndex + 1} / {VIDEO_CHAPTERS.length}
-              </span>
+              <div className="flex items-center gap-3">
+                <span>
+                  Séquence {chapterIndex + 1} / {VIDEO_CHAPTERS.length}
+                </span>
+                {isPlaying && voiceEnabled && isSpeaking && (
+                  <span className="inline-flex items-center gap-1 text-[#f2c14e]">
+                    <Volume2 className="h-3.5 w-3.5" /> Lecture vocale
+                  </span>
+                )}
+              </div>
               <div className="flex items-center gap-3">
                 {currentChapter.n >= 1 && currentChapter.n <= 6 && onOpenSession && (
                   <button
@@ -329,6 +501,63 @@ export default function VideoPlayerSection({ onOpenSession }: VideoPlayerSection
             <RotateCcw className="h-4 w-4" />
             <span className="hidden sm:inline">Revoir</span>
           </button>
+
+          {/* Voice-Over Controls */}
+          {speechSupported && (
+            <button
+              type="button"
+              onClick={handleToggleVoice}
+              aria-pressed={voiceEnabled}
+              className={`inline-flex min-h-[44px] items-center gap-1.5 rounded-lg border px-3 py-2 text-sm font-semibold transition-colors ${
+                voiceEnabled
+                  ? 'border-[#13795b] bg-[#e9f5ef] text-[#0f5132]'
+                  : 'border-[#cfd8d4] bg-white text-[#4d5f58]'
+              }`}
+            >
+              {voiceEnabled ? <Volume2 className="h-4 w-4" /> : <VolumeX className="h-4 w-4" />}
+              <span>{voiceEnabled ? 'Voix activée' : 'Muet'}</span>
+            </button>
+          )}
+
+          {speechSupported && voiceEnabled && (
+            <label className="inline-flex min-h-[44px] items-center gap-1.5 rounded-lg border border-[#cfd8d4] bg-white px-2.5 text-xs font-semibold text-[#14231e]">
+              <span>Vitesse</span>
+              <select
+                aria-label="Vitesse de la voix"
+                value={speechRate}
+                onChange={(e) => {
+                  setSpeechRate(Number(e.target.value));
+                  lastSpokenMarkerRef.current = '';
+                }}
+                className="bg-transparent font-mono font-bold outline-none"
+              >
+                <option value={0.9}>0.9×</option>
+                <option value={1}>1×</option>
+                <option value={1.15}>1.15×</option>
+              </select>
+            </label>
+          )}
+
+          {speechSupported && voiceEnabled && frenchVoices.length > 1 && (
+            <label className="hidden min-h-[44px] items-center gap-1.5 rounded-lg border border-[#cfd8d4] bg-white px-2.5 text-xs font-semibold text-[#14231e] lg:inline-flex">
+              <span>Voix</span>
+              <select
+                aria-label="Choisir une voix française"
+                value={selectedVoiceURI}
+                onChange={(e) => {
+                  setSelectedVoiceURI(e.target.value);
+                  lastSpokenMarkerRef.current = '';
+                }}
+                className="max-w-[130px] truncate bg-transparent font-semibold outline-none"
+              >
+                {frenchVoices.map((v) => (
+                  <option key={v.voiceURI} value={v.voiceURI}>
+                    {v.name.replace(/Microsoft |Google /g, '')}
+                  </option>
+                ))}
+              </select>
+            </label>
+          )}
 
           <button
             type="button"
