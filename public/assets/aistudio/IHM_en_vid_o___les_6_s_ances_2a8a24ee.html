@@ -1,0 +1,134 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<title>IHM en vidéo : les 6 séances</title>
+<meta name="claude:search" content="Vidéo animée en six chapitres qui résume un cours d’interface homme-machine (IHM) de Master 1 : utilisabilité, persona, maquettes, critères ergonomiques, tests utilisateurs, web, mobile et accessibilité. Lecture automatique avec pause, chapitres cliquables et plein écran. Se regarde comme un diaporama animé ou un motion design de cours.">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,400;12..96,700;12..96,800&display=swap" rel="stylesheet">
+<style>
+:root{--bg:#eef1ee;--ink:#14231e;--mut:#4d5f58;--card:#fff;--line:#c9d3cf;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){--bg:#0d1512;--ink:#e8efeb;--mut:#9db0a8;--card:#16221d;--line:#2a3b34;color-scheme:dark}}
+*{box-sizing:border-box}
+html{scroll-padding-top:env(safe-area-inset-top,0px)}
+body{margin:0;background:var(--bg);color:var(--ink);font-family:"Bricolage Grotesque",system-ui,sans-serif;min-height:100vh;display:flex;flex-direction:column;align-items:center;padding:14px}
+.wrap{width:min(100%,1000px)}
+.stage{container-type:inline-size;position:relative;aspect-ratio:16/9;background:#0f2f28;color:#f1efe6;border-radius:12px;overflow:hidden;--a:#f2c14e}
+.glow{position:absolute;inset:0;background:radial-gradient(60cqw 40cqw at 100% 0,color-mix(in srgb,var(--a) 22%,transparent),transparent 70%);transition:background .8s}
+.big{position:absolute;right:3cqw;bottom:-6cqw;font-size:34cqw;font-weight:800;line-height:1;color:var(--a);opacity:.13;transition:color .8s}
+.in{position:absolute;inset:0;padding:4cqw 4.5cqw;display:flex;flex-direction:column}
+.kick{font-size:1.9cqw;color:var(--a);font-weight:700;min-height:2.4cqw;transition:color .8s}
+h1{margin:.6cqw 0 0;font-size:4.6cqw;line-height:1.05;font-weight:800;letter-spacing:-.02em;max-width:80%}
+.sub{font-size:2cqw;opacity:.75;margin:1cqw 0 0;max-width:75%}
+.rows{margin-top:2.4cqw;display:flex;flex-direction:column;gap:1.1cqw;flex:1;min-height:0}
+.r{display:grid;grid-template-columns:21cqw 1fr;gap:2cqw;align-items:baseline;padding:.9cqw 0 .9cqw 1.6cqw;border-left:.35cqw solid #ffffff22;opacity:0;transform:translateX(-2cqw);transition:opacity .5s,transform .5s,border-color .4s}
+.r.on{opacity:.62;transform:none}
+.r.cur{opacity:1;border-color:var(--a)}
+.r b{font-size:2.15cqw;color:var(--a);line-height:1.15;transition:color .8s}
+.r span{font-size:1.95cqw;line-height:1.3}
+.bar{position:absolute;left:0;bottom:0;height:.7cqw;background:var(--a);transition:width .12s linear,background .8s}
+.ctl{display:flex;gap:8px;align-items:center;margin-top:10px;flex-wrap:wrap}
+button{font:inherit;font-weight:700;border:1px solid var(--line);background:var(--card);color:var(--ink);border-radius:8px;padding:8px 14px;cursor:pointer;min-height:44px}
+button:focus-visible{outline:3px solid #f2c14e;outline-offset:2px}
+button.p{background:#14532d;border-color:#14532d;color:#fff;min-width:110px}
+.chs{display:flex;gap:6px;flex-wrap:wrap;margin-left:auto}
+.chs button{padding:8px 12px;min-width:44px}
+.chs button.on{background:var(--ink);color:var(--bg);border-color:var(--ink)}
+.note{color:var(--mut);font-size:14px;margin:10px 2px 0}
+@media (prefers-reduced-motion:reduce){.r,.glow,.bar{transition:none}}
+@media (max-width:560px){.r{grid-template-columns:1fr;gap:0}}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <div class="stage" id="st" role="img" aria-label="Vidéo du cours IHM">
+    <div class="glow"></div><div class="big" id="big"></div>
+    <div class="in"><div class="kick" id="kick"></div><h1 id="ti"></h1><p class="sub" id="su"></p><div class="rows" id="rows"></div></div>
+    <div class="bar" id="bar"></div>
+  </div>
+  <div class="ctl">
+    <button class="p" id="pl">Pause</button>
+    <button id="pv" aria-label="Étape précédente">Précédent</button>
+    <button id="nx" aria-label="Étape suivante">Suivant</button>
+    <button id="rp">Rejouer</button>
+    <button id="fs">Plein écran</button>
+    <div class="chs" id="chs"></div>
+  </div>
+  <p class="note">Environ 4 minutes. Espace : pause. Flèches : étape précédente ou suivante. Pour en faire un fichier vidéo, enregistrez l’écran en plein écran.</p>
+</div>
+<script>
+const C=[
+{n:0,a:'#f2c14e',t:'IHM : Interface Homme-Machine',s:'Master 1 GL et SIRI, IFRI. Six séances, six chapitres.',i:[
+['1. Les échecs','Pourquoi certaines interfaces nous font échouer'],['2. Le besoin','Pour qui conçoit-on, et pour faire quoi ?'],['3. La forme','Comment donner forme à une idée ?'],['4. Les défauts','Comment repérer les défauts d’une interface ?'],['5. Les tests','Comment savoir si ça marche vraiment ?'],['6. Le monde réel','Et pour tout le monde, partout ?']]},
+{n:1,a:'#f2c14e',t:'Pourquoi certaines interfaces nous font échouer',s:'Ce n’est pas l’utilisateur qui est maladroit.',i:[
+['Utilisabilité','Atteindre son but avec efficacité (j’y arrive), efficience (sans trop d’effort) et satisfaction (sans m’énerver).'],
+['La boucle de l’action','Je veux, je fais, je regarde. Le signifiant montre quoi faire, le retour dit ce qui s’est passé.'],
+['Le modèle mental','L’idée qu’on se fait du fonctionnement : elle guide nos actions, même fausse.'],
+['Trois limites humaines','L’œil regroupe ce qui est proche ou semblable. La mémoire immédiate tient 4 à 7 éléments, une vingtaine de secondes. La main atteint mal ce qui est petit et loin.'],
+['Akwè Mobile, écran A','Des mots vides, un numéro minuscule sans nom, deux boutons jumeaux : l’argent part chez la mauvaise personne.'],
+['Décrire un problème','Où ? Que se passe-t-il ? Quelle notion ? Quelle conséquence ? Quelle piste ?']]},
+{n:2,a:'#7fd1ae',t:'Pour qui conçoit-on, et pour faire quoi ?',s:'On va voir les utilisateurs : le concepteur n’est pas l’utilisateur.',i:[
+['Concevoir en boucle','Comprendre, donner forme, inspecter, tester, puis corriger. Une erreur sur un croquis coûte dix minutes, en service des semaines.'],
+['L’entretien','5 à 8 personnes, 15 à 20 minutes, sur leur terrain. Pas de question fermée ni orientée : « Racontez-moi la dernière fois que… »'],
+['Le persona','Un personnage fictif fondé sur les entretiens. Ici : Rosine HOUNSOU, 55 ans, commerçante, une seule main libre, en plein soleil.'],
+['La chaîne','Entretiens, persona, scénario (l’histoire), tâches (les étapes), parcours (les écrans), croquis.'],
+['Le parcours de Rosine','Accueil, À qui ?, Combien ?, C’est bien cela ?, C’est parti. Une seule question par écran.'],
+['Trier','Indispensable : envoyer, vérifier, savoir que c’est arrivé. Utile, puis plus tard.']]},
+{n:3,a:'#8ab4f8',t:'Comment donner forme à une idée ?',s:'On commence par un brouillon, puis on précise.',i:[
+['Trois niveaux','Croquis (5 minutes, quelle idée garder), fil de fer (1 heure, la place de chaque élément), prototype (1 jour, si l’on arrive au bout).'],
+['Le piège','Plus un écran a l’air fini, moins on ose le remettre en cause. La structure d’abord, le style ensuite.'],
+['Les composants','Champ de saisie, boutons radio (ronds), cases à cocher (carrées), liste déroulante, interrupteur, bouton, barre de navigation, boîte de dialogue, message d’erreur.'],
+['À chaque question son composant','On choisit pour la question posée, pas pour le joli. Un seul bouton principal par écran, avec un verbe. On suit le guide de style.'],
+['Rapprocher et aligner','Le libellé collé à sa valeur, du vide entre les groupes. Tout part de la même ligne.'],
+['Faire ressortir et répéter','L’essentiel plus grand, plus gras, en couleur. Même rôle, même apparence. Test des yeux plissés.']]},
+{n:4,a:'#f08a6c',t:'Comment repérer les défauts d’une interface ?',s:'Huit questions à poser à chaque écran.',i:[
+['Je comprends','Guidage, signifiance des codes, homogénéité.'],
+['Je ne me fatigue pas','Charge de travail, adaptabilité, compatibilité.'],
+['Je garde la main','Contrôle explicite, gestion des erreurs. Critères de Bastien et Scapin.'],
+['Inspecter avec méthode','Suivre la tâche du persona, essayer de se tromper. Seul on trouve un tiers des défauts, à cinq près des trois quarts.'],
+['La gravité','1 mineur, 2 modéré, 3 majeur, 4 critique. On commence par les 4, puis les 3.'],
+['Le constat SUP3RS','Situation, URL ou écran, Problème, Explication, Risques, Solution. Des faits, jamais un jugement sur le concepteur.']]},
+{n:5,a:'#c6a3f0',t:'Comment savoir si ça marche vraiment ?',s:'Évaluer est une démarche, tout au long du projet.',i:[
+['Formative ou sommative','Évaluer pour améliorer, ou pour choisir. On regarde l’utilité, l’utilisabilité et les usages.'],
+['Sept techniques','Questionnaire, test de perception, test des 5 secondes, oculométrie, test avec observation, entretien, test A/B.'],
+['Le test avec observation','Il dit si l’on arrive à s’en servir : cinq participants au moins, des tâches avec un but, jamais le chemin.'],
+['Les cinq temps','Accueillir (« ce n’est pas vous que je teste »), donner la tâche, observer en silence, questionner, remercier.'],
+['Se taire','Chaque fois que vous aidez, vous effacez un défaut. Résultats : réussie, avec difficulté, échouée.'],
+['Les biais','Ne pas tester une partie seulement, un seul environnement, soi-même, ou des gens qui ne ressemblent pas au public visé.']]},
+{n:6,a:'#9be15d',t:'Et pour tout le monde, partout ?',s:'Web, téléphone, accessibilité.',i:[
+['Sur le Web','Douze règles : architecture, cohérence, conventions, guidage, erreurs, liberté… Pas d’interface truquée.'],
+['Sur le téléphone','Douze facettes : cibles d’au moins 48 sur 48, peu de saisie, action principale sous le pouce.'],
+['Le terrain','Réseau qui coupe, forfait compté, téléphone modeste, plein soleil. Prévoir un mode dégradé.'],
+['Le handicap','Visuel, auditif, moteur, cognitif : une personne sur six. Il naît aussi de la situation : une main prise, le soleil.'],
+['Quatre vérifications','Contraste d’au moins 4,5 pour 1. Pas la couleur seule. Des noms pour tout. Tout au clavier.'],
+['Dans quel ordre ?','Guide de style, théories, huit critères, règles du Web, facettes du mobile, accessibilité. Chaque étage suppose ceux d’avant.']]},
+{n:0,a:'#f2c14e',t:'À retenir',s:'Trois phrases pour tout le cours.',i:[
+['On juge l’interface','Quand beaucoup de gens se trompent au même endroit, c’est l’interface qu’il faut corriger.'],
+['On conçoit en boucle','Comprendre, donner forme, inspecter, tester, corriger, recommencer.'],
+['Pour tous, dès le départ','Jamais un seul canal : toujours une alternative.']]}
+];
+const TD=3.5,ID=5.5,st=document.getElementById('st'),rows=document.getElementById('rows'),$=id=>document.getElementById(id);
+const dur=(c)=>TD+c.i.length*ID,starts=[];let T=0;C.forEach(c=>{starts.push(T);T+=dur(c)});
+let ci=0,si=0,el=0,play=true,built=-1;
+const chs=$('chs');
+for(let k=1;k<=6;k++){const b=document.createElement('button');b.textContent=k;b.setAttribute('aria-label','Chapitre '+k);b.onclick=()=>go(k,true);chs.appendChild(b)}
+function build(){const c=C[ci];st.style.setProperty('--a',c.a);
+ $('kick').textContent=c.n?'Chapitre '+c.n+' sur 6':'';$('big').textContent=c.n||'';$('ti').textContent=c.t;$('su').textContent=c.s;
+ rows.innerHTML=c.i.map(r=>'<div class="r"><b>'+r[0]+'</b><span>'+r[1]+'</span></div>').join('');built=ci;
+ [...chs.children].forEach((b,k)=>b.classList.toggle('on',k+1===c.n))}
+function render(){if(built!==ci)build();[...rows.children].forEach((e,k)=>{e.classList.toggle('on',k<si);e.classList.toggle('cur',k===si-1)});
+ const pos=starts[ci]+(si?TD+(si-1)*ID:0)+el;$('bar').style.width=Math.min(100,pos/T*100)+'%'}
+function go(k,auto){ci=k;si=0;el=0;if(auto){play=true;$('pl').textContent='Pause'}render()}
+function next(){si++;el=0;if(si>C[ci].i.length){if(ci<C.length-1){ci++;si=0}else{si=C[ci].i.length;setP(false)}}render()}
+function prev(){el=0;if(si>0)si--;else if(ci>0){ci--;si=0}render()}
+function setP(v){play=v;$('pl').textContent=v?'Pause':'Lecture'}
+$('pl').onclick=()=>{if(!play&&ci===C.length-1&&si===C[ci].i.length)go(0);setP(!play)};
+$('nx').onclick=next;$('pv').onclick=prev;$('rp').onclick=()=>go(0,true);
+$('fs').onclick=()=>{try{(document.fullscreenElement?document.exitFullscreen():st.requestFullscreen())}catch(e){}};
+addEventListener('keydown',e=>{if(e.code==='Space'&&e.target.tagName!=='BUTTON'){e.preventDefault();$('pl').click()}if(e.key==='ArrowRight')next();if(e.key==='ArrowLeft')prev()});
+setInterval(()=>{if(!play)return;el+=.1;const d=si===0?TD:ID;if(el>=d)next();else render()},100);
+render();
+</script>
+</body>
+</html>

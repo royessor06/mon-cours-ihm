@@ -1,0 +1,6 @@
+{
+  "name": "IHM · Les 6 séances — Cours & Atelier interactif",
+  "description": "Synthèse interactive du cours d'Interface Homme-Machine (Master 1 IFRI) : les 6 séances, étude de cas Akwè Mobile & Rosine, lecteur vidéo animé, expériences en direct, glossaire et quiz de révision.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
